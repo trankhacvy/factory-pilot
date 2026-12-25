@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { canMoveTo, type Invoice, invoiceTotals, isOverdue } from "../src/invoice.ts";
+
+const line = (quantity: number, unitPriceCents: number) => ({
+  description: "Work",
+  quantity,
+  unitPriceCents,
+});
+
+const invoice = (changes: Partial<Invoice> = {}): Invoice => ({
+  id: "1",
+  customer: "Northwind",
+  status: "sent",
+  dueDate: "2026-03-10",
+  taxRate: 8,
+  lines: [line(1, 1000)],
+  ...changes,
+});
+
+describe("invoiceTotals", () => {
+  it("adds lines and tax", () => {
+    expect(invoiceTotals({ taxRate: 10, lines: [line(2, 1500), line(1, 1000)] })).toEqual({
+      subtotalCents: 4000,
+      taxCents: 400,
+      totalCents: 4400,
+    });
+  });
+
+  it("rounds a part quantity to a whole cent", () => {
+    expect(invoiceTotals({ taxRate: 0, lines: [line(1.5, 333)] }).subtotalCents).toBe(500);
+  });
+});
+
+describe("isOverdue", () => {
+  it("starts the day after the due date", () => {
+    expect(isOverdue(invoice(), "2026-03-10")).toBe(false);
+    expect(isOverdue(invoice(), "2026-03-11")).toBe(true);
+  });
+
+  it("never applies to a draft", () => {
+    expect(isOverdue(invoice({ status: "draft" }), "2026-03-11")).toBe(false);
+  });
+});
+
+describe("canMoveTo", () => {
+  it.each([
+    ["draft", "sent", true],
+    ["sent", "paid", true],
+    ["draft", "paid", false],
+    ["paid", "sent", false],
+  ] as const)("%s to %s is %s", (from, to, allowed) => {
+    expect(canMoveTo(from, to)).toBe(allowed);
+  });
+});

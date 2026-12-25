@@ -1,0 +1,15 @@
+image: node:22-slim
+setup: npm ci
+test: npm test
+lint: npm run lint
+allowedHosts:
+  - registry.npmjs.org
+protectedPaths:
+  - .github/
+  - .factory/
+  - biome.json
+  - tsconfig.json
+  - package.json
+  - package-lock.json
+exclude:
+  - node_modules
