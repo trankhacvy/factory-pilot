@@ -33,14 +33,12 @@ const NEXT_STATUS: Record<InvoiceStatus, InvoiceStatus | null> = {
 
 export function invoiceTotals({ lines, taxRate }: Pick<Invoice, "lines" | "taxRate">): Totals {
   let subtotalCents = 0;
-  let taxCents = 0;
 
   for (const line of lines) {
-    const lineCents = Math.round(line.quantity * line.unitPriceCents);
-
-    subtotalCents += lineCents;
-    taxCents += Math.round((lineCents * taxRate) / PERCENT);
+    subtotalCents += Math.round(line.quantity * line.unitPriceCents);
   }
+
+  const taxCents = Math.round((subtotalCents * taxRate) / PERCENT);
 
   return { subtotalCents, taxCents, totalCents: subtotalCents + taxCents };
 }

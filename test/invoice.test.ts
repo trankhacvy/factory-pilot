@@ -26,6 +26,16 @@ describe("invoiceTotals", () => {
     });
   });
 
+  it("rounds tax once, on the subtotal", () => {
+    const lines = [line(1, 106), line(1, 106), line(1, 106)];
+
+    expect(invoiceTotals({ taxRate: 8, lines })).toEqual({
+      subtotalCents: 318,
+      taxCents: 25,
+      totalCents: 343,
+    });
+  });
+
   it("rounds a part quantity to a whole cent", () => {
     expect(invoiceTotals({ taxRate: 0, lines: [line(1.5, 333)] }).subtotalCents).toBe(500);
   });
