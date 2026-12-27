@@ -47,6 +47,10 @@ export function isOverdue(invoice: Invoice, today: string): boolean {
   return invoice.status === "sent" && invoice.dueDate < today;
 }
 
+export function customerContains(invoice: Invoice, text: string): boolean {
+  return invoice.customer.toLowerCase().includes(text.toLowerCase());
+}
+
 export function canMoveTo(from: InvoiceStatus, to: InvoiceStatus): boolean {
   return NEXT_STATUS[from] === to;
 }
