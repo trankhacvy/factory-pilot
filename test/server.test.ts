@@ -61,8 +61,52 @@ describe("invoices API", () => {
     expect(await names("overdue")).toEqual(["Northwind"]);
   });
 
+  it("leaves paid invoices out of the overdue list", async () => {
+    const paid = await create();
+    const sent = await create({ customer: "Contoso" });
+    await post(`/invoices/${paid.id}/status`, { status: "sent" });
+    await post(`/invoices/${sent.id}/status`, { status: "sent" });
+    await post(`/invoices/${paid.id}/status`, { status: "paid" });
+
+    const { invoices } = (await app.inject("/invoices?status=overdue")).json();
+
+    expect(invoices.map((invoice: { customer: string }) => invoice.customer)).toEqual(["Contoso"]);
+  });
+
   it("refuses an unknown filter", async () => {
     expect((await app.inject("/invoices?status=lost")).statusCode).toBe(400);
+  });
+
+  const listed = async (query: string) =>
+    (await app.inject(`/invoices?${query}`)).json().invoices.map(({ id }: { id: string }) => id);
+
+  it("filters by part of the customer name in any letter case", async () => {
+    const { id } = await create();
+    await create({ customer: "Contoso" });
+
+    expect(await listed("customer=north")).toEqual([id]);
+    expect(await listed("customer=NORTH")).toEqual([id]);
+    expect(await listed("customer=%20north%20")).toEqual([id]);
+    expect(await listed("customer=fabrikam")).toEqual([]);
+  });
+
+  it("combines the customer and status filters", async () => {
+    const draft = await create();
+    const sent = await create();
+    const other = await create({ customer: "Contoso" });
+    await create({ customer: "Contoso" });
+    await post(`/invoices/${sent.id}/status`, { status: "sent" });
+    await post(`/invoices/${other.id}/status`, { status: "sent" });
+
+    expect(await listed("customer=north&status=draft")).toEqual([draft.id]);
+    expect(await listed("customer=north&status=overdue")).toEqual([sent.id]);
+  });
+
+  it.each(["", "%20%20"])("refuses an empty customer filter '%s'", async (value) => {
+    const response = await app.inject(`/invoices?customer=${value}`);
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-filter" });
   });
 });
 
@@ -111,8 +155,22 @@ describe("CSV export", () => {
     expect(await csv("paid")).toBe(HEADER);
   });
 
-  it("refuses an unknown filter", async () => {
-    const response = await app.inject("/invoices.csv?status=lost");
+  it("filters by customer name, alone or with a status", async () => {
+    const draft = await create();
+    const sent = await create();
+    await create({ customer: "Contoso" });
+    await post(`/invoices/${sent.id}/status`, { status: "sent" });
+
+    const csv = async (query: string) => (await app.inject(`/invoices.csv?${query}`)).body;
+    const sentRow = row(sent.id, "Northwind", "sent");
+
+    expect(await csv("customer=NORTH")).toBe(HEADER + row(draft.id, "Northwind") + sentRow);
+    expect(await csv("customer=north&status=overdue")).toBe(HEADER + sentRow);
+    expect(await csv("customer=fabrikam")).toBe(HEADER);
+  });
+
+  it.each(["status=lost", "customer=%20%20"])("refuses the filter %s", async (query) => {
+    const response = await app.inject(`/invoices.csv?${query}`);
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ error: "invalid-filter" });
