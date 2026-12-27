@@ -13,6 +13,7 @@ npm run lint    # format, lint and types
 | --------------------------- | ------------------------------------------------------- |
 | `POST /invoices`            | Creates a draft                                         |
 | `GET /invoices?status=`     | Lists all, or only `draft`, `sent`, `paid` or `overdue` |
+| `GET /invoices.csv?status=` | Downloads the same list as a CSV file                   |
 | `GET /invoices/:id`         | Reads one, with totals                                  |
 | `POST /invoices/:id/status` | Moves draft to sent, or sent to paid                    |
 

@@ -65,3 +65,56 @@ describe("invoices API", () => {
     expect((await app.inject("/invoices?status=lost")).statusCode).toBe(400);
   });
 });
+
+describe("CSV export", () => {
+  const HEADER = "\uFEFFid,customer,status,due date,subtotal,tax,total\r\n";
+  const row = (id: string, customer: string, status = "draft") =>
+    `${id},${customer},${status},2026-03-10,100.00,10.00,110.00\r\n`;
+
+  it("returns the columns with decimal amounts", async () => {
+    const { id } = await create();
+    const response = await app.inject("/invoices.csv");
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toBe("text/csv; charset=utf-8");
+    expect(response.body).toBe(HEADER + row(id, "Northwind"));
+  });
+
+  it.each([
+    ["Acme, Inc.", '"Acme, Inc."'],
+    ['The "Best" Co', '"The ""Best"" Co"'],
+    ["North\nwind", '"North\nwind"'],
+    ["North\r\nwind", '"North\r\nwind"'],
+    ["=1+1", "'=1+1"],
+    ["+1", "'+1"],
+    ["-1", "'-1"],
+    ["@SUM(A1)", "'@SUM(A1)"],
+    ["=SUM(A1,A2)", `"'=SUM(A1,A2)"`],
+  ])("writes the name %j safely", async (customer, field) => {
+    const { id } = await create({ customer });
+
+    expect((await app.inject("/invoices.csv")).body).toBe(HEADER + row(id, field));
+  });
+
+  it("accepts the same filters as the list", async () => {
+    const sent = await create();
+    const draft = await create({ customer: "Contoso", dueDate: TODAY });
+    await post(`/invoices/${sent.id}/status`, { status: "sent" });
+
+    const csv = async (status: string) => (await app.inject(`/invoices.csv?status=${status}`)).body;
+    const sentRow = row(sent.id, "Northwind", "sent");
+    const draftRow = `${draft.id},Contoso,draft,${TODAY},100.00,10.00,110.00\r\n`;
+
+    expect(await csv("draft")).toBe(HEADER + draftRow);
+    expect(await csv("sent")).toBe(HEADER + sentRow);
+    expect(await csv("overdue")).toBe(HEADER + sentRow);
+    expect(await csv("paid")).toBe(HEADER);
+  });
+
+  it("refuses an unknown filter", async () => {
+    const response = await app.inject("/invoices.csv?status=lost");
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-filter" });
+  });
+});
