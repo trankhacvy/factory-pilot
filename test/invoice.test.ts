@@ -47,6 +47,10 @@ describe("isOverdue", () => {
     expect(isOverdue(invoice(), "2026-03-11")).toBe(true);
   });
 
+  it("never applies to a paid invoice", () => {
+    expect(isOverdue(invoice({ status: "paid" }), "2026-03-11")).toBe(false);
+  });
+
   it("never applies to a draft", () => {
     expect(isOverdue(invoice({ status: "draft" }), "2026-03-11")).toBe(false);
   });

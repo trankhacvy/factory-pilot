@@ -44,7 +44,7 @@ export function invoiceTotals({ lines, taxRate }: Pick<Invoice, "lines" | "taxRa
 }
 
 export function isOverdue(invoice: Invoice, today: string): boolean {
-  return invoice.status !== "draft" && invoice.dueDate < today;
+  return invoice.status === "sent" && invoice.dueDate < today;
 }
 
 export function canMoveTo(from: InvoiceStatus, to: InvoiceStatus): boolean {
