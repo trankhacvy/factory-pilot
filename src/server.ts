@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
+import { invoicesCsv } from "./csv.ts";
 import { canMoveTo, customerContains, type Invoice, invoiceTotals, isOverdue } from "./invoice.ts";
 import { InvoiceStore } from "./store.ts";
 
@@ -49,6 +50,15 @@ export function createServer({
 }: ServerOptions = {}): FastifyInstance {
   const app = Fastify();
 
+  const listMatching = ({ status, customer }: z.infer<typeof listSchema>) =>
+    store.list().filter((invoice) => {
+      if (customer && !customerContains(invoice, customer)) return false;
+      if (!status) return true;
+      if (status === "overdue") return isOverdue(invoice, today());
+
+      return invoice.status === status;
+    });
+
   app.post("/invoices", async (request, reply) => {
     const input = newInvoiceSchema.safeParse(request.body);
 
@@ -62,16 +72,15 @@ export function createServer({
 
     if (!query.success) return reply.code(HTTP_BAD_REQUEST).send({ error: "invalid-filter" });
 
-    const { status, customer } = query.data;
-    const matches = store.list().filter((invoice) => {
-      if (customer && !customerContains(invoice, customer)) return false;
-      if (!status) return true;
-      if (status === "overdue") return isOverdue(invoice, today());
+    return { invoices: listMatching(query.data).map(present) };
+  });
 
-      return invoice.status === status;
-    });
+  app.get("/invoices.csv", async (request, reply) => {
+    const query = listSchema.safeParse(request.query);
 
-    return { invoices: matches.map(present) };
+    if (!query.success) return reply.code(HTTP_BAD_REQUEST).send({ error: "invalid-filter" });
+
+    return reply.type("text/csv; charset=utf-8").send(invoicesCsv(listMatching(query.data)));
   });
 
   app.get<{ Params: { id: string } }>("/invoices/:id", async (request, reply) => {
