@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
-import { canMoveTo, type Invoice, invoiceTotals, isOverdue } from "./invoice.ts";
+import { canMoveTo, customerContains, type Invoice, invoiceTotals, isOverdue } from "./invoice.ts";
 import { InvoiceStore } from "./store.ts";
 
 const HTTP_CREATED = 201;
@@ -27,6 +27,7 @@ const newInvoiceSchema = z.strictObject({
 
 const listSchema = z.strictObject({
   status: z.enum([...statusSchema.options, "overdue"]).optional(),
+  customer: z.string().trim().min(1).optional(),
 });
 
 const moveSchema = z.strictObject({ status: statusSchema });
@@ -61,8 +62,9 @@ export function createServer({
 
     if (!query.success) return reply.code(HTTP_BAD_REQUEST).send({ error: "invalid-filter" });
 
-    const { status } = query.data;
+    const { status, customer } = query.data;
     const matches = store.list().filter((invoice) => {
+      if (customer && !customerContains(invoice, customer)) return false;
       if (!status) return true;
       if (status === "overdue") return isOverdue(invoice, today());
 

@@ -64,4 +64,36 @@ describe("invoices API", () => {
   it("refuses an unknown filter", async () => {
     expect((await app.inject("/invoices?status=lost")).statusCode).toBe(400);
   });
+
+  const listed = async (query: string) =>
+    (await app.inject(`/invoices?${query}`)).json().invoices.map(({ id }: { id: string }) => id);
+
+  it("filters by part of the customer name in any letter case", async () => {
+    const { id } = await create();
+    await create({ customer: "Contoso" });
+
+    expect(await listed("customer=north")).toEqual([id]);
+    expect(await listed("customer=NORTH")).toEqual([id]);
+    expect(await listed("customer=%20north%20")).toEqual([id]);
+    expect(await listed("customer=fabrikam")).toEqual([]);
+  });
+
+  it("combines the customer and status filters", async () => {
+    const draft = await create();
+    const sent = await create();
+    const other = await create({ customer: "Contoso" });
+    await create({ customer: "Contoso" });
+    await post(`/invoices/${sent.id}/status`, { status: "sent" });
+    await post(`/invoices/${other.id}/status`, { status: "sent" });
+
+    expect(await listed("customer=north&status=draft")).toEqual([draft.id]);
+    expect(await listed("customer=north&status=overdue")).toEqual([sent.id]);
+  });
+
+  it.each(["", "%20%20"])("refuses an empty customer filter '%s'", async (value) => {
+    const response = await app.inject(`/invoices?customer=${value}`);
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "invalid-filter" });
+  });
 });

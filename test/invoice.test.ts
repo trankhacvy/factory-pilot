@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { canMoveTo, type Invoice, invoiceTotals, isOverdue } from "../src/invoice.ts";
+import {
+  canMoveTo,
+  customerContains,
+  type Invoice,
+  invoiceTotals,
+  isOverdue,
+} from "../src/invoice.ts";
 
 const line = (quantity: number, unitPriceCents: number) => ({
   description: "Work",
@@ -39,6 +45,16 @@ describe("isOverdue", () => {
 
   it("never applies to a draft", () => {
     expect(isOverdue(invoice({ status: "draft" }), "2026-03-11")).toBe(false);
+  });
+});
+
+describe("customerContains", () => {
+  it.each([
+    ["north", true],
+    ["THWI", true],
+    ["contoso", false],
+  ])("finds %s in Northwind: %s", (text, found) => {
+    expect(customerContains(invoice(), text)).toBe(found);
   });
 });
 
