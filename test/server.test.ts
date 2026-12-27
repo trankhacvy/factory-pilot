@@ -61,6 +61,18 @@ describe("invoices API", () => {
     expect(await names("overdue")).toEqual(["Northwind"]);
   });
 
+  it("leaves paid invoices out of the overdue list", async () => {
+    const paid = await create();
+    const sent = await create({ customer: "Contoso" });
+    await post(`/invoices/${paid.id}/status`, { status: "sent" });
+    await post(`/invoices/${sent.id}/status`, { status: "sent" });
+    await post(`/invoices/${paid.id}/status`, { status: "paid" });
+
+    const { invoices } = (await app.inject("/invoices?status=overdue")).json();
+
+    expect(invoices.map((invoice: { customer: string }) => invoice.customer)).toEqual(["Contoso"]);
+  });
+
   it("refuses an unknown filter", async () => {
     expect((await app.inject("/invoices?status=lost")).statusCode).toBe(400);
   });
